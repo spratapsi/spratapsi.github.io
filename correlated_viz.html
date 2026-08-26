@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Entangled Photon Pairs</title>
+<style>
+  :root{
+    --bg:#fbfaf6;
+    --ink:#161616;
+    --muted:#777;
+    --green:#16a36a;
+    --magenta:#d84b9b;
+  }
+
+  *{ box-sizing:border-box; }
+
+  html,body{
+    margin:0;
+    width:100%;
+    height:100%;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    overflow:hidden;
+  }
+
+  body{
+    display:grid;
+    grid-template-rows:minmax(0,1fr) auto;
+  }
+
+  main{
+    min-height:0;
+    display:grid;
+    grid-template-columns:164px minmax(0,1fr);
+    align-items:center;
+    width:min(1420px,100%);
+    margin:0 auto;
+    padding:18px 22px 4px;
+  }
+
+  .launch-panel{
+    align-self:center;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    padding-right:18px;
+    user-select:none;
+  }
+
+  .launch-panel .eyebrow{
+    margin:0 0 3px;
+    color:rgba(0,0,0,.46);
+    font-size:11px;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+  }
+
+  .launch-button{
+    position:relative;
+    display:grid;
+    grid-template-columns:27px 1fr;
+    align-items:center;
+    gap:9px;
+    min-height:54px;
+    padding:9px 12px;
+    border:1.4px solid rgba(0,0,0,.42);
+    border-radius:11px;
+    background:rgba(255,255,255,.42);
+    color:#111;
+    font:12px ui-monospace, SFMono-Regular, Menlo, monospace;
+    text-align:left;
+    cursor:pointer;
+    transition:background .15s ease, border-color .15s ease, transform .15s ease;
+  }
+
+  .launch-button:hover,
+  .launch-button:focus-visible{
+    background:rgba(255,255,255,.88);
+    border-color:rgba(0,0,0,.78);
+    outline:none;
+    transform:translateX(2px);
+  }
+
+  .launch-button.active{
+    border-color:#111;
+    background:#fff;
+    box-shadow:0 5px 18px rgba(0,0,0,.08);
+  }
+
+  .launch-button .key{
+    display:grid;
+    place-items:center;
+    width:27px;
+    height:27px;
+    border:1.4px solid #111;
+    border-radius:50%;
+    font-size:14px;
+    font-weight:800;
+  }
+
+  .launch-button .copy{
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+  }
+
+  .launch-button strong{
+    font-size:12px;
+    font-weight:800;
+  }
+
+  .launch-button small{
+    color:rgba(0,0,0,.48);
+    font-size:10px;
+  }
+
+  .stage{
+    position:relative;
+    width:100%;
+    min-width:0;
+    height:min(620px,75vh);
+  }
+
+  canvas{
+    width:100%;
+    height:100%;
+    display:block;
+    cursor:default;
+  }
+
+  .record{
+    width:min(960px,calc(100vw - 40px));
+    min-height:104px;
+    margin:0 auto;
+    padding:0 0 16px;
+    color:#111;
+    font:14px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    user-select:none;
+    pointer-events:none;
+    overflow:hidden;
+  }
+
+  .record .empty{
+    height:88px;
+    display:grid;
+    place-items:center;
+    color:rgba(0,0,0,.23);
+  }
+
+  .record .grid{
+    display:grid;
+    grid-template-columns:68px 1fr;
+    row-gap:5px;
+    align-items:center;
+  }
+
+  .record .rowlabel{
+    color:rgba(0,0,0,.46);
+    text-align:right;
+    padding-right:12px;
+  }
+
+  .record .cells{
+    display:flex;
+    overflow:hidden;
+  }
+
+  .record .cell{
+    width:34px;
+    flex:0 0 34px;
+    text-align:center;
+    white-space:pre;
+  }
+
+  .record .cell.mode-a{ color:#08794c; font-weight:800; }
+  .record .cell.mode-b{ color:#aa2871; font-weight:800; }
+  .record .cell.pair{ font-weight:800; }
+
+  @media (max-width:760px){
+    main{
+      grid-template-columns:118px minmax(0,1fr);
+      padding:10px 10px 0;
+    }
+    .launch-panel{ padding-right:8px; gap:8px; }
+    .launch-panel .eyebrow{ font-size:9px; }
+    .launch-button{
+      grid-template-columns:23px 1fr;
+      gap:6px;
+      min-height:48px;
+      padding:7px;
+    }
+    .launch-button .key{ width:23px; height:23px; font-size:12px; }
+    .launch-button strong{ font-size:10px; }
+    .launch-button small{ display:none; }
+    .stage{ height:min(560px,76vh); }
+    .record{ width:calc(100vw - 20px); font-size:12px; }
+    .record .grid{ grid-template-columns:54px 1fr; }
+    .record .cell{ width:28px; flex-basis:28px; }
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    .launch-button{ transition:none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="launch-panel" aria-label="Launch an entangled photon pair">
+    <p class="eyebrow">launch pair</p>
+    <button id="correlated" class="launch-button" type="button" aria-label="Launch a correlated photon pair">
+      <span class="key">A</span>
+      <span class="copy"><strong>correlated</strong><small>00 or 11</small></span>
+    </button>
+    <button id="anticorrelated" class="launch-button" type="button" aria-label="Launch an anti-correlated photon pair">
+      <span class="key">B</span>
+      <span class="copy"><strong>anti-correlated</strong><small>01 or 10</small></span>
+    </button>
+  </section>
+
+  <section class="stage" aria-label="Entangled photon waveguide visualization">
+    <canvas id="sim"></canvas>
+  </section>
+</main>
+
+<div id="record" class="record" aria-live="polite">
+  <div class="empty">joint measurements appear here</div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("sim");
+  const ctx = canvas.getContext("2d");
+  const correlatedButton = document.getElementById("correlated");
+  const anticorrelatedButton = document.getElementById("anticorrelated");
+  const recordEl = document.getElementById("record");
+  const DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+
+  const COLORS = {
+    green:"#16a36a",
+    greenGlow:"rgba(22,163,106,.16)",
+    magenta:"#d84b9b",
+    magentaGlow:"rgba(216,75,155,.16)"
+  };
+
+  const state = {
+    active:null,
+    lastMeasurement:null,
+    detectorFlash:null,
+    records:[]
+  };
+
+  const C = {
+    margin:26,
+    guideStartPad:72,
+    resultW:138,
+    detectorW:27,
+    detectorGap:20,
+    speed:390
+  };
+
+  function launch(mode){
+    state.active = {mode, start:performance.now()};
+    state.lastMeasurement = null;
+    state.detectorFlash = null;
+    correlatedButton.classList.toggle("active", mode === "correlated");
+    anticorrelatedButton.classList.toggle("active", mode === "anticorrelated");
+  }
+
+  correlatedButton.addEventListener("click", () => launch("correlated"));
+  anticorrelatedButton.addEventListener("click", () => launch("anticorrelated"));
+
+  window.addEventListener("keydown", event => {
+    if(event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if(event.key.toLowerCase() === "a") launch("correlated");
+    if(event.key.toLowerCase() === "b") launch("anticorrelated");
+  });
+
+  function resize(){
+    const r = canvas.getBoundingClientRect();
+    canvas.width = Math.round(r.width * DPR);
+    canvas.height = Math.round(r.height * DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+
+  window.addEventListener("resize", resize);
+  resize();
+
+  function layout(){
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const compact = w < 620;
+    const left = C.margin;
+    const guideStart = left + (compact ? 54 : C.guideStartPad);
+    const resultX = w - C.margin - (compact ? 30 : C.resultW * .35);
+    const detectorX = resultX - (compact ? 56 : C.resultW * .55);
+    const guideEnd = detectorX - C.detectorGap;
+
+    const centers = [h * .27, h * .73];
+    const pairSeparation = Math.min(compact ? 62 : 82, h * .17);
+    const photons = centers.map((center, index) => ({
+      index,
+      name:`photon ${index + 1}`,
+      center,
+      y:[center - pairSeparation/2, center + pairSeparation/2]
+    }));
+
+    return {w,h,left,guideStart,guideEnd,detectorX,resultX,photons,compact};
+  }
+
+  function smooth(t){ return t*t*(3-2*t); }
+
+  function sketchRect(x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.lineTo(x+w-r,y+.55);
+    ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+    ctx.lineTo(x+w-.55,y+h-r);
+    ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+    ctx.lineTo(x+r,y+h-.45);
+    ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+    ctx.lineTo(x+.45,y+r);
+    ctx.quadraticCurveTo(x,y,x+r,y);
+  }
+
+  function roughLine(x0,y0,x1,y1,jitter=.24){
+    ctx.beginPath();
+    const steps = Math.max(2, Math.ceil((x1-x0)/6));
+    for(let i=0;i<=steps;i++){
+      const u = i/steps;
+      const x = x0 + (x1-x0)*u;
+      const y = y0 + (y1-y0)*u + Math.sin(i*1.71)*jitter;
+      if(i === 0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+
+  function drawGuides(lay){
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    for(const photon of lay.photons){
+      for(const y of photon.y){
+        ctx.strokeStyle = "rgba(0,0,0,.15)";
+        ctx.lineWidth = 7.4;
+        roughLine(lay.guideStart,y,lay.guideEnd,y);
+        ctx.strokeStyle = "#171717";
+        ctx.lineWidth = 3.7;
+        roughLine(lay.guideStart,y,lay.guideEnd,y);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawLabels(lay){
+    ctx.save();
+    ctx.textBaseline = "middle";
+
+    for(const photon of lay.photons){
+      ctx.textAlign = "center";
+      ctx.font = `${lay.compact ? 10 : 11}px ui-monospace, monospace`;
+      ctx.fillStyle = "rgba(0,0,0,.43)";
+      ctx.fillText(photon.name, lay.guideStart - (lay.compact ? 27 : 36), photon.center - (lay.compact ? 49 : 61));
+
+      photon.y.forEach((y,bit) => {
+        ctx.font = `${lay.compact ? 15 : 18}px ui-monospace, monospace`;
+        ctx.fillStyle = "#151515";
+        ctx.fillText(`|${bit}⟩`, lay.guideStart - (lay.compact ? 26 : 36), y);
+      });
+    }
+    ctx.restore();
+  }
+
+  function drawDetectors(lay, now){
+    for(const photon of lay.photons){
+      photon.y.forEach((y,bit) => {
+        const lit = state.detectorFlash &&
+          state.detectorFlash.bits[photon.index] === bit &&
+          now - state.detectorFlash.time < 1050;
+        const x = lay.detectorX - C.detectorW/2;
+        const top = y - C.detectorW/2;
+
+        ctx.save();
+        if(lit){
+          const color = bit === 0 ? COLORS.green : COLORS.magenta;
+          const glow = ctx.createRadialGradient(lay.detectorX,y,0,lay.detectorX,y,C.detectorW*.88);
+          glow.addColorStop(0, color.replace(")", ")"));
+          glow.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.globalAlpha = .26;
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(lay.detectorX,y,C.detectorW*.88,0,Math.PI*2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.lineWidth = 1.7;
+        ctx.strokeStyle = "rgba(20,20,20,.72)";
+        ctx.fillStyle = lit ? (bit === 0 ? "rgba(22,163,106,.72)" : "rgba(216,75,155,.72)") : "rgba(255,255,255,.36)";
+        sketchRect(x,top,C.detectorW,C.detectorW,7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    if(state.detectorFlash && now - state.detectorFlash.time >= 1050){
+      state.detectorFlash = null;
+    }
+  }
+
+  function drawResult(lay){
+    const result = state.lastMeasurement;
+    ctx.save();
+    ctx.strokeStyle = "rgba(0,0,0,.18)";
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([3,5]);
+    ctx.beginPath();
+    ctx.moveTo((lay.detectorX+lay.resultX)/2, lay.photons[0].y[0]-38);
+    ctx.lineTo((lay.detectorX+lay.resultX)/2, lay.photons[1].y[1]+38);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for(const photon of lay.photons){
+      const value = result ? result.bits[photon.index] : null;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `${lay.compact ? 24 : 34}px ui-monospace, monospace`;
+      ctx.fillStyle = value === null ? "rgba(0,0,0,.09)" : "#111";
+      ctx.fillText(value === null ? "?" : `|${value}⟩`, lay.resultX, photon.center);
+    }
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `${lay.compact ? 11 : 13}px ui-monospace, monospace`;
+    ctx.fillStyle = result ? "rgba(0,0,0,.62)" : "rgba(0,0,0,.25)";
+    const pairText = result ? `joint result  |${result.bits.join("")}⟩` : "joint measurement";
+    ctx.fillText(pairText, lay.resultX, lay.h/2);
+    ctx.restore();
+  }
+
+  function branchesFor(mode){
+    if(mode === "correlated"){
+      return [
+        {name:"green", color:COLORS.green, glow:COLORS.greenGlow, bits:[0,0]},
+        {name:"magenta", color:COLORS.magenta, glow:COLORS.magentaGlow, bits:[1,1]}
+      ];
+    }
+    return [
+      {name:"green", color:COLORS.green, glow:COLORS.greenGlow, bits:[0,1]},
+      {name:"magenta", color:COLORS.magenta, glow:COLORS.magentaGlow, bits:[1,0]}
+    ];
+  }
+
+  function completeMeasurement(active, now){
+    const firstBit = Math.random() < .5 ? 0 : 1;
+    const bits = active.mode === "correlated" ? [firstBit,firstBit] : [firstBit,1-firstBit];
+    state.active = null;
+    state.lastMeasurement = {mode:active.mode,bits};
+    state.detectorFlash = {bits,time:now};
+    state.records.push({mode:active.mode,bits});
+    if(state.records.length > 40) state.records.shift();
+    correlatedButton.classList.remove("active");
+    anticorrelatedButton.classList.remove("active");
+    renderRecord();
+  }
+
+  function drawPhotonPair(lay, now){
+    const active = state.active;
+    if(!active) return;
+
+    const elapsed = (now-active.start)/1000;
+    const x = lay.guideStart + elapsed*C.speed;
+    if(x > lay.guideEnd + 9){
+      completeMeasurement(active,now);
+      return;
+    }
+
+    const branches = branchesFor(active.mode);
+    const fadeIn = smooth(Math.min(1,elapsed/.22));
+    const arrival = Math.max(0,Math.min(1,(x-(lay.guideEnd-50))/50));
+
+    ctx.save();
+    ctx.lineWidth = 1.35;
+    ctx.setLineDash([4,5]);
+    for(const branch of branches){
+      const yA = lay.photons[0].y[branch.bits[0]];
+      const yB = lay.photons[1].y[branch.bits[1]];
+      ctx.globalAlpha = .24*fadeIn*(1-arrival*.45);
+      ctx.strokeStyle = branch.color;
+      ctx.beginPath();
+      ctx.moveTo(x,yA);
+      ctx.lineTo(x,yB);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    for(const branch of branches){
+      for(const photon of lay.photons){
+        const y = photon.y[branch.bits[photon.index]];
+        const radius = lay.compact ? 8.6 : 10.8;
+
+        ctx.save();
+        ctx.globalAlpha = (.88-arrival*.18)*fadeIn;
+        ctx.fillStyle = branch.glow;
+        ctx.beginPath();
+        ctx.arc(x,y,radius*1.75,0,Math.PI*2);
+        ctx.fill();
+
+        ctx.globalAlpha = (.96-arrival*.15)*fadeIn;
+        ctx.fillStyle = branch.color;
+        ctx.beginPath();
+        ctx.arc(x,y,radius,0,Math.PI*2);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(20,20,20,.82)";
+        ctx.lineWidth = 2.35;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  function renderRecord(){
+    if(state.records.length === 0){
+      recordEl.innerHTML = '<div class="empty">joint measurements appear here</div>';
+      return;
+    }
+
+    const recent = state.records.slice(-24);
+    const rows = [
+      ["launch",recent.map(r => r.mode === "correlated" ? "A" : "B"),"mode"],
+      ["photon 1",recent.map(r => String(r.bits[0])),""],
+      ["photon 2",recent.map(r => String(r.bits[1])),""],
+      ["pair",recent.map(r => r.bits.join("")),"pair"]
+    ];
+
+    recordEl.innerHTML = `
+      <div class="grid">
+        ${rows.map(([label,cells,rowClass]) => `
+          <div class="rowlabel">${label}</div>
+          <div class="cells">${cells.map((value,index) => {
+            const modeClass = label === "launch" ? (recent[index].mode === "correlated" ? " mode-a" : " mode-b") : "";
+            return `<span class="cell ${rowClass}${modeClass}">${value}</span>`;
+          }).join("")}</div>
+        `).join("")}
+      </div>`;
+  }
+
+  function draw(now){
+    const lay = layout();
+    ctx.clearRect(0,0,lay.w,lay.h);
+
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,.026)";
+    for(let i=0;i<42;i++){
+      const x = (i*97 + Math.sin(now/1000+i)*17) % lay.w;
+      const y = (i*53 + Math.cos(now/1200+i)*13) % lay.h;
+      ctx.fillRect(x,y,1,1);
+    }
+    ctx.restore();
+
+    drawGuides(lay);
+    drawLabels(lay);
+    drawDetectors(lay,now);
+    drawResult(lay);
+    drawPhotonPair(lay,now);
+
+    requestAnimationFrame(draw);
+  }
+
+  renderRecord();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
