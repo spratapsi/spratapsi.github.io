@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Fourth-order Suzuki–Trotter on a Bloch sphere</title>
+  <style>
+    :root {
+      --ink: #20252b;
+      --muted: #68707a;
+      --line: #dfe2e6;
+      --grid: #c9ced4;
+      --paper: #ffffff;
+      --background: #f6f7f8;
+      --exact: #2563c7;
+      --first: #c74634;
+      --middle: #55996b;
+      --last: #e99b55;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 36px 22px 28px;
+      color: var(--ink);
+      background: var(--background);
+      font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    main { width: min(100%, 880px); margin: 0 auto; }
+
+    header { margin-bottom: 20px; }
+    h1 { margin: 0 0 7px; font-size: clamp(24px, 4vw, 32px); line-height: 1.2; letter-spacing: -0.025em; }
+    header p { margin: 0; color: var(--muted); }
+    .model { color: var(--ink); white-space: nowrap; }
+
+    .visualisation {
+      overflow: hidden;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .sphere-wrap { position: relative; height: clamp(380px, 62vw, 580px); }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+      outline: none;
+    }
+    canvas:active { cursor: grabbing; }
+    canvas:focus-visible { box-shadow: inset 0 0 0 2px #8b939e; }
+
+    .view-tools {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      user-select: none;
+      pointer-events: none;
+    }
+    .view-tools button {
+      padding: 2px 0;
+      border: 0;
+      border-bottom: 1px solid #b7bdc5;
+      color: var(--muted);
+      background: transparent;
+      font: inherit;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    .view-tools button:hover { color: var(--ink); border-color: var(--ink); }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px 28px;
+      margin: -4px 20px 20px;
+      color: #424850;
+      font-size: 13px;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 9px; }
+    button.legend-item {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      color: inherit;
+      background: none;
+      font: inherit;
+      cursor: pointer;
+    }
+    button.legend-item:focus-visible { outline: 2px solid #8b939e; outline-offset: 5px; border-radius: 2px; }
+    .legend-line { position: relative; width: 34px; height: 1px; border-radius: 1px; background: currentColor; }
+    .legend-line::after {
+      content: "";
+      position: absolute;
+      right: -1px;
+      top: -3.5px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .legend-line.no-endpoint::after { display: none; }
+    .legend-item.exact { color: var(--exact); }
+    .legend-item.first { color: var(--first); }
+    .legend-item.middle { color: var(--middle); }
+    .legend-item.last { color: var(--last); }
+    .legend-item span:last-child { color: #424850; }
+    button.legend-item:hover span:last-child { color: var(--ink); }
+    .legend-item[aria-pressed="false"], .legend-item.is-muted { opacity: 0.35; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      padding: 22px 28px 20px;
+      border-top: 1px solid var(--line);
+    }
+    .control-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    label { font-weight: 550; }
+    output.value { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+
+    input[type="range"] {
+      display: block;
+      width: 100%;
+      height: 20px;
+      margin: 0;
+      padding: 0;
+      appearance: none;
+      -webkit-appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: #cfd4da; }
+    input[type="range"]::-moz-range-track { height: 3px; border-radius: 3px; background: #cfd4da; }
+    input[type="range"]::-webkit-slider-thumb {
+      width: 17px;
+      height: 17px;
+      margin-top: -7px;
+      border: 2px solid var(--paper);
+      border-radius: 50%;
+      appearance: none;
+      -webkit-appearance: none;
+      background: #424a54;
+      box-shadow: 0 0 0 1px #424a54;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--paper);
+      border-radius: 50%;
+      background: #424a54;
+      box-shadow: 0 0 0 1px #424a54;
+    }
+    input[type="range"]:focus-visible { outline: 2px solid #8b939e; outline-offset: 5px; border-radius: 4px; }
+
+    .readouts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 32px;
+      padding: 15px 28px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .readout { display: flex; align-items: baseline; gap: 8px; }
+    .readout strong { color: var(--ink); font-weight: 550; font-variant-numeric: tabular-nums; }
+
+    details { margin-top: 14px; color: var(--muted); font-size: 13px; }
+    summary { width: max-content; cursor: pointer; color: #4c545e; }
+    .formula {
+      margin-top: 12px;
+      padding: 16px 18px;
+      border-left: 2px solid #cfd4da;
+      background: #f0f1f3;
+      border-radius: 0 8px 8px 0;
+    }
+    .formula p { margin: 0 0 8px; }
+    .formula p:last-child { margin-bottom: 0; }
+    .formula .definition { color: var(--ink); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; line-height: 1.8; }
+
+    @media (max-width: 620px) {
+      body { padding: 24px 12px 20px; }
+      header { padding: 0 5px; }
+      .sphere-wrap { height: 390px; }
+      .controls { grid-template-columns: 1fr; gap: 18px; padding: 20px; }
+      .readouts { padding: 14px 20px; gap: 8px 20px; }
+      .view-tools { top: 10px; right: 13px; }
+      .view-hint { display: none; }
+      .model { white-space: normal; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Fourth-order Suzuki–Trotter</h1>
+      <p>One qubit: <span class="model"><var>H</var> = <var>A</var> + <var>B</var> = <var>X</var> + 2<var>Z</var>, starting in |0⟩.</span></p>
+    </header>
+
+    <section class="visualisation" aria-label="Interactive Suzuki–Trotter visualisation">
+      <div class="sphere-wrap">
+        <canvas id="sphere" tabindex="0" role="img" aria-label="Bloch sphere comparing exact and fourth-order Suzuki–Trotter trajectories. Drag or use arrow keys to rotate.">
+          Your browser needs canvas support to display this visualisation.
+        </canvas>
+        <div class="view-tools">
+          <span class="view-hint">Drag to rotate</span>
+          <button id="reset-view" type="button" aria-label="Reset the Bloch sphere view">Reset view</button>
+        </div>
+      </div>
+
+      <div class="legend" aria-label="Trajectory legend; click the exact or Suzuki entries to toggle them">
+        <button id="toggle-exact" class="legend-item exact" type="button" aria-pressed="true" title="Show or hide exact evolution">
+          <i class="legend-line" aria-hidden="true"></i><span>Exact evolution under <var>H</var></span>
+        </button>
+        <button id="toggle-approx" class="legend-item first" type="button" aria-pressed="true" title="Show or hide the full Suzuki approximation">
+          <i class="legend-line no-endpoint" aria-hidden="true"></i><span>Suzuki: forward 1</span>
+        </button>
+        <span id="middle-legend" class="legend-item middle">
+          <i class="legend-line no-endpoint" aria-hidden="true"></i><span>Suzuki: backward</span>
+        </span>
+        <span id="last-legend" class="legend-item last">
+          <i class="legend-line" aria-hidden="true"></i><span>Suzuki: forward 2 + endpoint</span>
+        </span>
+      </div>
+
+      <div class="controls">
+        <div>
+          <div class="control-label">
+            <label for="time">Total time <var>T</var></label>
+            <output id="time-value" class="value" for="time">0.50</output>
+          </div>
+          <input id="time" type="range" min="0" max="5" step="0.01" value="0.50">
+        </div>
+        <div>
+          <div class="control-label">
+            <label for="steps">Trotter steps <var>N</var></label>
+            <output id="steps-value" class="value" for="steps">1</output>
+          </div>
+          <input id="steps" type="range" min="1" max="32" step="1" value="1">
+        </div>
+      </div>
+
+      <div class="readouts" aria-live="polite">
+        <div class="readout"><span>Step size <var>h</var> = <var>T</var>/<var>N</var></span><strong id="step-size">0.500</strong></div>
+        <div class="readout"><span>Endpoint distance</span><strong id="error">0.00805</strong></div>
+      </div>
+    </section>
+
+    <details>
+      <summary>Product formula and drawing convention</summary>
+      <div class="formula">
+        <p>The second-order symmetric step and fourth-order Suzuki step are</p>
+        <p class="definition">S₂(h) = e<sup>−ihA/2</sup> e<sup>−ihB</sup> e<sup>−ihA/2</sup><br>
+          S₄(h) = S₂(ph)² S₂((1−4p)h) S₂(ph)², &nbsp; p = 1/(4−4<sup>1/3</sup>)</p>
+        <p>The approximation applies S₄(<var>T</var>/<var>N</var>) exactly <var>N</var> times. Both curves show continuous trajectories on the Bloch sphere. The Suzuki curve includes every elementary <var>X</var>/<var>Z</var> rotation. Each step is coloured in three contiguous parts: <strong>forward 1</strong> = S₂(ph)² (deep red), <strong>backward</strong> = S₂((1−4p)h) (green), <strong>forward 2</strong> = S₂(ph)² (light orange). Tiny matching arrows show the direction of motion.</p>
+        <p>Fainter curve segments lie on the back of the sphere. Click the exact or forward-1 legend entries to show or hide those trajectories; the Suzuki toggle controls all three colours. Black dots mark completed Suzuki steps, excluding the final endpoint. The time slider extends to <var>T</var> = 5.</p>
+      </div>
+    </details>
+  </main>
+
+  <script>
+    "use strict";
+
+    // MODEL START
+    const X_AXIS = [1, 0, 0];
+    const Z_AXIS = [0, 0, 1];
+    const INITIAL = [0, 0, 1];
+    // A = X and B = 2Z give Bloch speeds 2 and 4 respectively.
+    // H has coefficient vector (1, 0, 2), hence rotation speed 2 sqrt(5).
+    const EXACT_AXIS = [1 / Math.sqrt(5), 0, 2 / Math.sqrt(5)];
+    const SUZUKI_P = 1 / (4 - Math.cbrt(4));
+    const SUZUKI_Q = 1 - 4 * SUZUKI_P;
+
+    function dot(a, b) {
+      return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    }
+
+    // U = exp(-i angle n·sigma/2) rotates the Bloch vector by +angle about n.
+    function rotate(v, axis, angle) {
+      const c = Math.cos(angle);
+      const s = Math.sin(angle);
+      const d = dot(axis, v) * (1 - c);
+      return [
+        v[0] * c + (axis[1] * v[2] - axis[2] * v[1]) * s + axis[0] * d,
+        v[1] * c + (axis[2] * v[0] - axis[0] * v[2]) * s + axis[1] * d,
+        v[2] * c + (axis[0] * v[1] - axis[1] * v[0]) * s + axis[2] * d
+      ];
+    }
+
+    function appendRotation(points, start, axis, angle) {
+      // At most four degrees per drawn segment, including on backward stages.
+      const count = Math.max(1, Math.ceil(Math.abs(angle) / (Math.PI / 45)));
+      for (let i = 1; i <= count; i++) {
+        points.push(rotate(start, axis, angle * i / count));
+      }
+      return points[points.length - 1];
+    }
+
+    function buildTrajectories(T, N) {
+      const exactPoints = [INITIAL.slice()];
+      const exactEnd = appendRotation(exactPoints, INITIAL, EXACT_AXIS, 2 * Math.sqrt(5) * T);
+
+      const approxPoints = [INITIAL.slice()];
+      const approxStages = [];
+      const stepBoundaries = [];
+      let state = INITIAL.slice();
+      const h = T / N;
+      const weights = [
+        { value: SUZUKI_P, phase: 0 },
+        { value: SUZUKI_P, phase: 0 },
+        { value: SUZUKI_Q, phase: 1 },
+        { value: SUZUKI_P, phase: 2 },
+        { value: SUZUKI_P, phase: 2 }
+      ];
+
+      function appendApproxStage(axis, angle, phase, arrow = false) {
+        const stage = [state.slice()];
+        state = appendRotation(stage, state, axis, angle);
+        approxStages.push({ points: stage, phase, arrow });
+        approxPoints.push(...stage.slice(1));
+      }
+
+      for (let step = 0; step < N; step++) {
+        for (let index = 0; index < weights.length; index++) {
+          const { value: weight, phase } = weights[index];
+          appendApproxStage(X_AXIS, weight * h, phase);
+          // One arrow in the final Z rotation of each forward/backward section.
+          const arrow = index === 1 || index === 2 || index === 4;
+          appendApproxStage(Z_AXIS, 4 * weight * h, phase, arrow);
+          appendApproxStage(X_AXIS, weight * h, phase);
+        }
+        if (step < N - 1) stepBoundaries.push(state.slice());
+      }
+
+      const difference = state.map((value, i) => value - exactEnd[i]);
+      return {
+        exactPoints,
+        approxPoints,
+        approxStages,
+        stepBoundaries,
+        exactEnd,
+        approxEnd: state,
+        distance: Math.sqrt(dot(difference, difference))
+      };
+    }
+
+    function formatDistance(value) {
+      if (value === 0) return "0";
+      if (value < 0.0001) return value.toExponential(2);
+      return value.toFixed(5);
+    }
+    // MODEL END
+
+    const canvas = document.getElementById("sphere");
+    const context = canvas.getContext("2d");
+    const timeSlider = document.getElementById("time");
+    const stepsSlider = document.getElementById("steps");
+    const timeValue = document.getElementById("time-value");
+    const stepsValue = document.getElementById("steps-value");
+    const stepSize = document.getElementById("step-size");
+    const errorValue = document.getElementById("error");
+    const resetView = document.getElementById("reset-view");
+    const toggleExact = document.getElementById("toggle-exact");
+    const toggleApprox = document.getElementById("toggle-approx");
+    const middleLegend = document.getElementById("middle-legend");
+    const lastLegend = document.getElementById("last-legend");
+
+    const COLORS = {
+      exact: "#2563c7",
+      first: "#c74634",
+      middle: "#55996b",
+      last: "#e99b55",
+      grid: "#c9ced4",
+      axis: "#c2c8cf",
+      labels: "#69717b",
+      start: "#626b75",
+      step: "#111418"
+    };
+    const DEFAULT_VIEW = { azimuth: 40 * Math.PI / 180, elevation: 24 * Math.PI / 180 };
+    const visible = { exact: true, approx: true };
+    const TRAJECTORY_WIDTH = 0.85;
+    let view = { ...DEFAULT_VIEW };
+    let viewport = { width: 0, height: 0, cx: 0, cy: 0, radius: 1 };
+    let trajectories = buildTrajectories(Number(timeSlider.value), Number(stepsSlider.value));
+
+    function cameraBasis() {
+      const ce = Math.cos(view.elevation);
+      const se = Math.sin(view.elevation);
+      const ca = Math.cos(view.azimuth);
+      const sa = Math.sin(view.azimuth);
+      return {
+        camera: [ce * ca, ce * sa, se],
+        right: [-sa, ca, 0],
+        up: [-se * ca, -se * sa, ce]
+      };
+    }
+
+    function project(v, basis = cameraBasis()) {
+      return {
+        x: viewport.cx + viewport.radius * dot(v, basis.right),
+        y: viewport.cy - viewport.radius * dot(v, basis.up),
+        depth: dot(v, basis.camera)
+      };
+    }
+
+    function pathSegment(paths, a, b, basis) {
+      const pa = project(a, basis);
+      const pb = project(b, basis);
+      const bin = (pa.depth + pb.depth) / 2 < 0 ? 0 : 1;
+      paths[bin].moveTo(pa.x, pa.y);
+      paths[bin].lineTo(pb.x, pb.y);
+    }
+
+    function strokeCurve(points, color, width, bins, basis) {
+      const paths = [new Path2D(), new Path2D()];
+      for (let i = 1; i < points.length; i++) {
+        pathSegment(paths, points[i - 1], points[i], basis);
+      }
+      for (const bin of bins) {
+        context.strokeStyle = color;
+        context.lineWidth = width;
+        context.globalAlpha = bin === 0 ? 0.22 : 0.94;
+        context.stroke(paths[bin]);
+      }
+      context.globalAlpha = 1;
+    }
+
+    function drawGridCircle(normal, basis) {
+      let a;
+      let b;
+      if (normal === "z") {
+        a = [1, 0, 0];
+        b = [0, 1, 0];
+      } else if (normal === "x") {
+        a = [0, 1, 0];
+        b = [0, 0, 1];
+      } else {
+        a = [1, 0, 0];
+        b = [0, 0, 1];
+      }
+      const points = [];
+      for (let i = 0; i <= 180; i++) {
+        const theta = 2 * Math.PI * i / 180;
+        const c = Math.cos(theta);
+        const s = Math.sin(theta);
+        points.push([a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s]);
+      }
+      strokeCurve(points, COLORS.grid, 0.8, [0, 1], basis);
+    }
+
+    function drawAxes(basis) {
+      context.strokeStyle = COLORS.axis;
+      context.fillStyle = COLORS.labels;
+      context.lineWidth = 0.9;
+      context.globalAlpha = 0.8;
+      context.font = "italic 14px Georgia, serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      const axes = [
+        { vector: X_AXIS, label: "x" },
+        { vector: [0, 1, 0], label: "y" },
+        { vector: Z_AXIS, label: "z" }
+      ];
+      for (const axis of axes) {
+        const from = project(axis.vector.map(x => -1.08 * x), basis);
+        const to = project(axis.vector.map(x => 1.08 * x), basis);
+        context.beginPath();
+        context.moveTo(from.x, from.y);
+        context.lineTo(to.x, to.y);
+        context.stroke();
+        const label = project(axis.vector.map(x => 1.19 * x), basis);
+        context.fillText(axis.label, label.x, label.y);
+      }
+      context.globalAlpha = 1;
+    }
+
+    function drawPoint(point, color, radius, basis) {
+      const p = project(point, basis);
+      context.globalAlpha = p.depth < 0 ? 0.55 : 1;
+      context.beginPath();
+      context.arc(p.x, p.y, radius + 2, 0, 2 * Math.PI);
+      context.fillStyle = "white";
+      context.fill();
+      context.beginPath();
+      context.arc(p.x, p.y, radius, 0, 2 * Math.PI);
+      context.fillStyle = color;
+      context.fill();
+      context.globalAlpha = 1;
+    }
+
+    function drawArrow(points, color, basis) {
+      if (points.length < 2) return;
+      const index = Math.floor(points.length / 2);
+      const start = project(points[index - 1], basis);
+      const end = project(points[index], basis);
+      const length = Math.hypot(end.x - start.x, end.y - start.y);
+      if (length < 0.01) return;
+      const ux = (end.x - start.x) / length;
+      const uy = (end.y - start.y) / length;
+      const tipX = start.x + Math.min(3, length / 2) * ux;
+      const tipY = start.y + Math.min(3, length / 2) * uy;
+      const wing = 2.8;
+      const spread = 1.7;
+      const backX = tipX - wing * ux;
+      const backY = tipY - wing * uy;
+      context.globalAlpha = end.depth < 0 ? 0.35 : 1;
+      context.strokeStyle = color;
+      context.lineWidth = 0.9;
+      context.beginPath();
+      context.moveTo(tipX, tipY);
+      context.lineTo(backX - spread * uy, backY + spread * ux);
+      context.lineTo(tipX, tipY);
+      context.lineTo(backX + spread * uy, backY - spread * ux);
+      context.stroke();
+      context.globalAlpha = 1;
+    }
+
+    function drawStart(basis) {
+      const p = project(INITIAL, basis);
+      context.beginPath();
+      context.arc(p.x, p.y, 4, 0, 2 * Math.PI);
+      context.fillStyle = "white";
+      context.fill();
+      context.strokeStyle = COLORS.start;
+      context.lineWidth = 1.5;
+      context.stroke();
+      context.fillStyle = COLORS.labels;
+      context.font = "12px system-ui, sans-serif";
+      context.textAlign = "left";
+      context.textBaseline = "top";
+      context.fillText("start", p.x + 8, p.y + 7);
+    }
+
+    function render() {
+      if (!viewport.width || !viewport.height) return;
+      context.clearRect(0, 0, viewport.width, viewport.height);
+      const basis = cameraBasis();
+
+      context.beginPath();
+      context.arc(viewport.cx, viewport.cy, viewport.radius, 0, 2 * Math.PI);
+      context.fillStyle = "#ffffff";
+      context.fill();
+      context.strokeStyle = "#b9c0c8";
+      context.lineWidth = 1.2;
+      context.stroke();
+      context.lineCap = "round";
+      context.lineJoin = "round";
+
+      drawGridCircle("z", basis);
+      drawGridCircle("x", basis);
+      drawGridCircle("y", basis);
+      drawAxes(basis);
+
+      // Draw both back hemispheres before either front hemisphere.
+      for (const bin of [0, 1]) {
+        if (visible.exact) {
+          strokeCurve(trajectories.exactPoints, COLORS.exact, TRAJECTORY_WIDTH, [bin], basis);
+        }
+        if (visible.approx) {
+          for (const stage of trajectories.approxStages) {
+            const color = [COLORS.first, COLORS.middle, COLORS.last][stage.phase];
+            strokeCurve(stage.points, color, TRAJECTORY_WIDTH, [bin], basis);
+            if (bin === 1 && stage.arrow) drawArrow(stage.points, color, basis);
+          }
+        }
+      }
+
+      drawStart(basis);
+      if (visible.approx) {
+        for (const boundary of trajectories.stepBoundaries) {
+          drawPoint(boundary, COLORS.step, 2.9, basis);
+        }
+      }
+      if (visible.exact) drawPoint(trajectories.exactEnd, COLORS.exact, 5.2, basis);
+      if (visible.approx) drawPoint(trajectories.approxEnd, COLORS.last, 5.2, basis);
+    }
+
+    function update() {
+      const T = Number(timeSlider.value);
+      const N = Number(stepsSlider.value);
+      trajectories = buildTrajectories(T, N);
+      timeValue.value = T.toFixed(2);
+      stepsValue.value = String(N);
+      stepSize.textContent = (T / N).toFixed(3);
+      errorValue.textContent = formatDistance(trajectories.distance);
+      canvas.setAttribute("aria-label", `Bloch sphere at total time ${T.toFixed(2)} with ${N} Suzuki steps. Exact trajectory in blue, Suzuki approximation in red and orange, with black dots between steps. Endpoint distance ${formatDistance(trajectories.distance)}. Drag or use arrow keys to rotate.`);
+      render();
+    }
+
+    function resizeCanvas() {
+      const bounds = canvas.getBoundingClientRect();
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const width = Math.round(bounds.width);
+      const height = Math.round(bounds.height);
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      viewport = {
+        width,
+        height,
+        cx: width / 2,
+        cy: height / 2 + 2,
+        radius: Math.min(width, height) * 0.355
+      };
+      render();
+    }
+
+    let drag = null;
+    canvas.addEventListener("pointerdown", event => {
+      drag = { x: event.clientX, y: event.clientY };
+      canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener("pointermove", event => {
+      if (!drag) return;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      view.azimuth -= dx * 0.008;
+      view.elevation = Math.max(-1.4, Math.min(1.4, view.elevation + dy * 0.008));
+      drag = { x: event.clientX, y: event.clientY };
+      render();
+    });
+    function endDrag() { drag = null; }
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+    canvas.addEventListener("keydown", event => {
+      const moves = { ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0], ArrowUp: [0, 0.12], ArrowDown: [0, -0.12] };
+      if (!moves[event.key]) return;
+      event.preventDefault();
+      view.azimuth += moves[event.key][0];
+      view.elevation = Math.max(-1.4, Math.min(1.4, view.elevation + moves[event.key][1]));
+      render();
+    });
+    resetView.addEventListener("click", () => {
+      view = { ...DEFAULT_VIEW };
+      render();
+    });
+    function bindVisibilityToggle(button, key) {
+      button.addEventListener("click", () => {
+        visible[key] = !visible[key];
+        button.setAttribute("aria-pressed", String(visible[key]));
+        if (key === "approx") {
+          middleLegend.classList.toggle("is-muted", !visible.approx);
+          lastLegend.classList.toggle("is-muted", !visible.approx);
+        }
+        render();
+      });
+    }
+    bindVisibilityToggle(toggleExact, "exact");
+    bindVisibilityToggle(toggleApprox, "approx");
+
+    timeSlider.addEventListener("input", update);
+    stepsSlider.addEventListener("input", update);
+
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(resizeCanvas).observe(canvas);
+    } else {
+      window.addEventListener("resize", resizeCanvas);
+    }
+    resizeCanvas();
+    update();
+  </script>
+</body>
+</html>
